@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { extendAlias, type Alias } from './ai';
-import { shortDate } from './logic';
+import { norm, shortDate } from './logic';
 import { get, list } from './store';
-import { CATEGORY_LABEL, type Category, type Job, type Rec } from './types';
+import { CATEGORY_LABEL, type Category, type Insight, type Job, type Rec } from './types';
 
 /* ---------- 端末内の小さな設定 ---------- */
 export function loadLS<T>(key: string, fallback: T): T {
@@ -138,7 +138,7 @@ export function InsightCard({ rec }: { rec: Rec<'insight'> }) {
     <button className={`card insight ${i.category}`} onClick={() => nav.open({ type: 'insight', id: rec.id })}>
       <span className="card-top"><CatMark c={i.category} /><span className="date">{shortDate(i.date)}</span></span>
       <span className="card-text">{i.text}</span>
-      {(i.tags.length > 0 || !i.confirmed) && <span className="tags">{!i.confirmed && <b className="wait">確認待ち</b>}{i.tags.map((t) => <span key={t}>#{t}</span>)}</span>}
+      {(i.tags.length > 0 || !i.confirmed || isVerbatim(i)) && <span className="tags">{!i.confirmed && <b className="wait">確認待ち</b>}{isVerbatim(i) && <span>原文のまま</span>}{i.tags.map((t) => <span key={t}>#{t}</span>)}</span>}
     </button>
   );
 }
@@ -156,3 +156,13 @@ export function MemoCard({ rec }: { rec: Rec<'memo'> }) {
 }
 
 export const memosOf = (ids: string[]) => ids.flatMap((id) => get('memo', id) ?? []);
+
+/** 端末内AIが原文の文をそのまま入れた気づきか（本人が書いたもの・書き直したものは含まない） */
+export const isVerbatim = (i: Insight) => i.source === 'ai' && memosOf(i.memoIds).some((m) => norm(m.data.text).includes(norm(i.text)));
+
+/** 気づきと見分けられるよう、原文は見出しと枠を付けて別に見せる */
+export function OriginalMemo({ ids }: { ids: string[] }) {
+  return memosOf(ids).map((m) => (
+    <div className="source" key={m.id}><b>原文メモ（{shortDate(m.data.date)}）</b><p>{m.data.text}</p></div>
+  ));
+}

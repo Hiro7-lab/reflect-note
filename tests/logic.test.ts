@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extendAlias, mask, organizePrompt, parseHypotheses, parseOrganize, unmask } from '../src/ai';
+import { extendAlias, mask, organizePrompt, parseHypotheses, parseOrganize, plainInsight, unmask } from '../src/ai';
 import { addMonths, dueReports, matchInsight, EMPTY_FILTER, mergeCandidates, monthly, monthRange, stats, toCsv, todayJST, weekRange } from '../src/logic';
 import { daysSince } from '../src/backup';
 import { parseBackup } from '../src/store';
@@ -144,5 +144,13 @@ describe('バックアップの間隔', () => {
   });
   it('先頭にBOMが付いたファイルも読める', () => {
     expect(parseBackup('\uFEFF{"app":"reflect","version":1,"records":[]}')).toEqual([]);
+  });
+});
+
+describe('文章のままの返答', () => {
+  it('貼り付けた文章を気づきにし、仮名を元に戻す', () => {
+    const i = plainInsight(' 人物Aは話を振るのが上手。\n見習いたい。 ', memo(), { ゆうた: '人物A' });
+    expect(i.text).toBe('ゆうたは話を振るのが上手。\n見習いたい。');
+    expect([i.confirmed, i.unsure]).toEqual([false, true]);
   });
 });

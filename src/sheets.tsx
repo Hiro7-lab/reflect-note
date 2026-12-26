@@ -3,7 +3,7 @@ import { addDays, longDate, mergeCandidates, monthRange, similarity, stats, toda
 import { edited, get, list, make, remove, removeMemo, save, useStore } from './store';
 import { ActionCard, allTags, MemoFields, QuestionCard, ReportCard, type MemoForm } from './tabs';
 import { CATEGORIES, CATEGORY_LABEL, type Insight, type Rec, type Report } from './types';
-import { CatMark, ChipPicker, Chips, Empty, InsightCard, MemoCard, memosOf, Section, TextField, unsaved, useNav, useRun, useUnsaved } from './ui';
+import { CatMark, ChipPicker, Chips, Empty, InsightCard, isVerbatim, MemoCard, OriginalMemo, Section, TextField, unsaved, useNav, useRun, useUnsaved } from './ui';
 
 export const Gone = () => <Empty>この記録は削除されています。</Empty>;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -37,12 +37,12 @@ export function MemoSheet({ id }: { id: string }) {
   return (
     <>
       <p className="meta">{longDate(m.date)}{[...m.people, ...m.scenes].map((x) => '・' + x)}</p>
-      <p className="original">{m.text}</p>
+      <OriginalMemo ids={[id]} />
       <div className="row wrap">
         <button className="main" onClick={() => nav.startJob({ type: 'organize', memoIds: [id] })}>AIで整理する</button>
         <button className="sub" onClick={() => nav.open({ type: 'newInsight', memoId: id })}>自分で気づきを書く</button>
       </div>
-      <Section title="このメモの気づき">
+      <Section title="気づき">
         {insights.map((i) => <InsightCard key={i.id} rec={i} />)}
         {!insights.length && <Empty>まだ整理していません。</Empty>}
         {!insights.length && !m.sorted && <button className="link" onClick={() => run(() => save(edited(rec, { sorted: true })))}>整理せずに済みにする</button>}
@@ -109,12 +109,13 @@ export function InsightSheet({ id }: { id: string }) {
   return (
     <>
       {rec.data.quoteMissing && !rec.data.confirmed && <p className="warn">根拠の引用が原文に見つかりませんでした。原文と見比べてください。</p>}
-      <Section title="元のメモ">{memosOf(rec.data.memoIds).map((m) => <MemoCard key={m.id} rec={m} />)}</Section>
       <InsightForm key={rec.updatedAt} init={rec.data} saveLabel={rec.data.confirmed ? '変更を保存' : 'この内容で確定する'} onSave={async (f) => {
         await save(...confirmed(rec, f));
         unsaved.current = false;
         nav.back();
       }} />
+      <OriginalMemo ids={rec.data.memoIds} />
+      {rec.data.memoIds.map((m) => get('memo', m) && <button key={m} className="link" onClick={() => nav.open({ type: 'memo', id: m })}>原文メモを開く</button>)}
       <button className="danger wide" onClick={() => { if (confirm('この気づきを削除しますか？\n元のメモは残ります。')) void run(async () => { await remove(id); unsaved.current = false; nav.back(); }); }}>この気づきを削除</button>
     </>
   );
@@ -158,13 +159,14 @@ export function ReviewSheet() {
         return (
           <article key={d.id} className={`card insight ${i.category}`}>
             <span className="card-top"><CatMark c={i.category} /><span className="date">{i.tags.map((t) => '#' + t).join(' ')}</span></span>
+            <p className="part">気づき{isVerbatim(i) && '（原文のまま）'}</p>
             <p className="card-text">{i.text}</p>
             {i.quoteMissing && <p className="warn">根拠の引用が原文に見つかりません。原文を確認してください。</p>}
-            {i.unsure && <p className="warn">AIが分類に迷った文です。違っていれば選び直してください。</p>}
+            {i.unsure && <p className="warn">分類に自信がありません。違っていれば選び直してください。</p>}
             <Chips label="分類" options={CATEGORIES.map((c) => CATEGORY_LABEL[c])} value={[CATEGORY_LABEL[i.category]]} onToggle={(l) => run(() => save(edited(d, { category: CATEGORIES.find((c) => CATEGORY_LABEL[c] === l)!, unsure: false })))} />
             {i.valueHypothesis && <p className="value"><b>価値観の仮説</b>{i.valueHypothesis}</p>}
             {i.practice && <p className="practice"><b>次に試すこと</b>{i.practice}</p>}
-            <details><summary>原文を見る</summary>{memosOf(i.memoIds).map((m) => <p className="original" key={m.id}>{m.data.text}</p>)}</details>
+            <OriginalMemo ids={i.memoIds} />
             <div className="row">
               <button className="main" disabled={busy} onClick={() => run(() => save(...confirmed(d)))}>確定</button>
               <button className="sub" onClick={() => nav.open({ type: 'insight', id: d.id })}>直す</button>

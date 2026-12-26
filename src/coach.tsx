@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { coachPrompt, hypothesisPrompt, organizePrompt, parseHypotheses, parseOrganize, reportPrompt, unmask, type Alias, type Context } from './ai';
+import { coachPrompt, hypothesisPrompt, organizePrompt, parseHypotheses, parseOrganize, plainInsight, reportPrompt, unmask, type Alias, type Context } from './ai';
 import { DOWNLOAD_MB, modelReady, organize, supported } from './device';
 import { norm, reportTitle, stats } from './logic';
 import { Gone, prevRange } from './sheets';
 import { edited, get, list, make, remove, save, useStore } from './store';
 import type { Job } from './types';
-import { currentAlias, Empty, loadLS, memosOf, saveLS, Section, unsaved, useNav, useRun, useUnsaved, type Nav, type SheetState } from './ui';
+import { currentAlias, Empty, isVerbatim, loadLS, memosOf, saveLS, Section, unsaved, useNav, useRun, useUnsaved, type Nav, type SheetState } from './ui';
 
 const thread = (id: string) => list('message').filter((m) => m.data.conversationId === id).reverse();
 
@@ -94,9 +94,15 @@ function prepare(job: Job, alias: Alias, nav: Nav): Prepared | null {
       return {
         finish, title: `メモ${memos.length}件の整理`, json: true, prompt: organizePrompt(memos.map((m) => m.data), alias),
         apply: async (reply) => {
-          const r = parseOrganize(reply, memos, alias);
+          const r = memos.length === 1 && !reply.includes('{')
+            ? { insights: [plainInsight(reply, memos[0], alias)], questions: [], skipped: 0 }
+            : parseOrganize(reply, memos, alias);
           const used = new Set(r.insights.flatMap((i) => i.memoIds));
+          const old = list('insight').filter((i) => i.data.memoIds.length === 1 && used.has(i.data.memoIds[0]) && isVerbatim(i.data));
+          const fixed = old.filter((i) => i.data.confirmed).length;
+          const swap = old.length > 0 && confirm(`原文のままの気づき${old.length}件${fixed ? `（うち確定済み${fixed}件）` : ''}を、ChatGPTの内容に置き換えますか？\n原文メモは残ります。「キャンセル」を選ぶと両方残ります。`);
           await save(...r.insights.map((i) => make('insight', i)), ...r.questions.map((q) => make('question', q)), ...memos.filter((m) => used.has(m.id)).map((m) => edited(m, { sorted: true })));
+          if (swap) await remove(...old.map((i) => i.id));
           if (r.skipped) nav.toast(`形式が合わない${r.skipped}件は取り込みませんでした`);
           finish({ type: 'review' });
         },
@@ -192,9 +198,8 @@ export function JobSheet() {
   return (
     <>
       <p className="lead"><b>{p.title}</b></p>
-      {nav.job!.type === 'organize' && <DeviceAI memoIds={nav.job!.memoIds} finish={p.finish} />}
       <Section title="ChatGPTに頼む">
-        {nav.job!.type === 'organize' && <p className="hint">短い要約、価値観の仮説、考えを深める質問もほしいときはこちら。</p>}
+        {nav.job!.type === 'organize' && <p className="hint">ChatGPTの返答が「気づき」になります。価値観の仮説や、考えを深める質問もつきます。</p>}
         <ol className="steps">
           <li>
             <b>送る内容を確かめる</b>
@@ -203,7 +208,7 @@ export function JobSheet() {
           </li>
           <li>
             <b>ChatGPTに送る</b>
-            <button className={nav.job!.type === 'organize' ? 'sub wide' : 'main wide'} onClick={viaShortcut}>ショートカットで送る</button>
+            <button className="main wide" onClick={viaShortcut}>ショートカットで送る</button>
             <details open={setupOpen}><summary>ショートカットの初回設定（1回だけ）</summary>
               <ol className="setup">
                 <li>iPhoneの「設定」→「Apple IntelligenceとSiri」で、Apple IntelligenceとChatGPTをオンにする</li>
@@ -227,6 +232,7 @@ export function JobSheet() {
           </li>
         </ol>
       </Section>
+      {nav.job!.type === 'organize' && <DeviceAI memoIds={nav.job!.memoIds} finish={p.finish} />}
       <p className="hint">途中で閉じても、ホームの「途中のAI作業があります」から続けられます。</p>
       <button className="link" onClick={() => { if (confirm('このやり取りを取りやめますか？\n元の記録は残ります。')) { unsaved.current = false; nav.endJob(); nav.back(); } }}>取りやめる</button>
     </>
@@ -266,9 +272,9 @@ function DeviceAI({ memoIds, finish }: { memoIds: string[]; finish: (next?: Shee
     } finally { setRatio(null); }
   });
   return (
-    <Section title="この端末のAIで整理">
-      <p className="hint">メモは外に送られません。文ごとに「他人の良さ・自分の改善点・自分の良さ」へ分け、原文のまま下書きにします。間違えることもあるので、確定前に確かめてください。</p>
-      <button className="main wide" disabled={busy || ready === null} onClick={start}>
+    <Section title="ChatGPTを使わずに分類だけする">
+      <p className="hint">この端末のAIが、原文の文をそのまま「他人の良さ・自分の改善点・自分の良さ」に分けます。要約はしません。メモは外に送られません。</p>
+      <button className="sub wide" disabled={busy || ready === null} onClick={start}>
         {!busy ? 'この端末のAIで整理する' : ratio !== null && ratio < 1 ? `AIを取得中… ${Math.floor(ratio * 100)}%` : '整理中…'}
       </button>
       {ready === false && <p className="hint">初回だけ約{DOWNLOAD_MB}MBを取得します。Wi-Fiをおすすめします。2回目以降は通信なしで使えます。</p>}

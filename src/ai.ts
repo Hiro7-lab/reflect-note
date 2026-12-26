@@ -114,6 +114,14 @@ export function parseOrganize(reply: string, memos: { id: string; data: Memo }[]
   return { insights, questions, skipped };
 }
 
+/** JSONではない普通の文章の返答は、貼り付けた文章をそのまま一つの気づきにする。分類は本人が選ぶ */
+export function plainInsight(reply: string, memo: { id: string; data: Memo }, alias: Alias): Insight {
+  return {
+    memoIds: [memo.id], category: 'other_good', text: unmask(reply.trim(), alias), date: memo.data.date, tags: [],
+    event: '', emotion: '', thought: '', valueHypothesis: '', practice: '', confirmed: false, source: 'ai', unsure: true,
+  };
+}
+
 /* ---------- 2. 仮説づくり ---------- */
 export interface Context { hypotheses: Hypothesis[]; questions: Question[] }
 

@@ -169,3 +169,9 @@ th:first-child { text-align: left; } thead th { color: var(--soft); font-weight:
 .toast-area { position: fixed; z-index: 20; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; }
 .toast { pointer-events: auto; background: var(--ink); color: #fff; border-radius: 12px; padding: 12px 18px; font-size: 14px; max-width: 560px; }
 @media (prefers-reduced-motion: no-preference) { .sheet { animation: rise .16s ease-out; } @keyframes rise { from { transform: translateY(12px); } } }
+
+.card-text { white-space: pre-wrap; }
+.part { margin: 8px 0 2px; font-size: 13px; font-weight: 700; color: var(--sage-deep); }
+.source { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--beige); background: #f4f0e6; border-radius: 0 10px 10px 0; }
+.source b { font-size: 13px; color: var(--soft); }
+.source p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
