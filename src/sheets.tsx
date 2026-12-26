@@ -62,7 +62,7 @@ export function MemoSheet({ id }: { id: string }) {
 /* ================= 気づき ================= */
 /** 確定時に、価値観の仮説と実践の提案を独立した記録として作る */
 function confirmed(rec: Rec<'insight'>, patch: Partial<Insight> = {}): Rec[] {
-  const next = edited(rec, { ...patch, confirmed: true });
+  const next = edited(rec, { ...patch, confirmed: true, unsure: false });
   const out: Rec[] = [next];
   if (rec.data.confirmed) return out;
   const { valueHypothesis: v, practice: p } = next.data;
@@ -160,6 +160,8 @@ export function ReviewSheet() {
             <span className="card-top"><CatMark c={i.category} /><span className="date">{i.tags.map((t) => '#' + t).join(' ')}</span></span>
             <p className="card-text">{i.text}</p>
             {i.quoteMissing && <p className="warn">根拠の引用が原文に見つかりません。原文を確認してください。</p>}
+            {i.unsure && <p className="warn">AIが分類に迷った文です。違っていれば選び直してください。</p>}
+            <Chips label="分類" options={CATEGORIES.map((c) => CATEGORY_LABEL[c])} value={[CATEGORY_LABEL[i.category]]} onToggle={(l) => run(() => save(edited(d, { category: CATEGORIES.find((c) => CATEGORY_LABEL[c] === l)!, unsure: false })))} />
             {i.valueHypothesis && <p className="value"><b>価値観の仮説</b>{i.valueHypothesis}</p>}
             {i.practice && <p className="practice"><b>次に試すこと</b>{i.practice}</p>}
             <details><summary>原文を見る</summary>{memosOf(i.memoIds).map((m) => <p className="original" key={m.id}>{m.data.text}</p>)}</details>

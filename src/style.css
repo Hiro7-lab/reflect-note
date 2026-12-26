@@ -141,10 +141,12 @@ th:first-child { text-align: left; } thead th { color: var(--soft); font-weight:
 .back { min-height: 48px; color: var(--sage-deep); font-weight: 600; font-size: 15px; }
 .sheet-body { max-width: 640px; margin: 0 auto; padding: 16px 18px calc(48px + env(safe-area-inset-bottom)); }
 .steps { list-style: none; counter-reset: s; padding: 0; margin: 0; }
-.steps li { counter-increment: s; position: relative; padding: 0 0 18px 40px; }
-.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--sage-pale); color: var(--sage-deep); font-weight: 700; text-align: center; line-height: 28px; }
+.steps > li { counter-increment: s; position: relative; padding: 0 0 18px 40px; }
+.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--sage-pale); color: var(--sage-deep); font-weight: 700; text-align: center; line-height: 28px; }
 .steps p { font-size: 14px; color: var(--soft); margin: 4px 0; }
 .steps .warn { color: var(--ink); }
+.setup { padding-left: 1.4em; margin: 6px 0; font-size: 14px; }
+.setup li { margin: 6px 0; }
 .steps textarea { margin-top: 8px; font-size: 16px; }
 
 /* 対話 */

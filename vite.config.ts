@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from 'vite';
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "connect-src 'self' https://*.supabase.co",
@@ -22,7 +22,8 @@ function pwa(): Plugin {
       { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' },
     ],
     generateBundle(_o, bundle) {
-      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+      // 端末内AIの部品（.wasm）は大きいため、使うときに worker.ts が取得して保存する
+      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !f.endsWith('.wasm'));
       const assets = ['./', ...files.filter((f) => f !== 'index.html').map((f) => './' + f),
         './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
       const hash = createHash('sha256');
@@ -58,4 +59,4 @@ self.addEventListener('fetch', (e) => {
   };
 }
 
-export default defineConfig({ base: './', plugins: [react(), pwa()] });
+export default defineConfig({ base: './', plugins: [react(), pwa()], worker: { format: 'es' } });

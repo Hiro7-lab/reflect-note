@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { coachPrompt, hypothesisPrompt, organizePrompt, parseHypotheses, parseOrganize, reportPrompt, unmask, type Alias, type Context } from './ai';
-import { reportTitle, stats } from './logic';
+import { DOWNLOAD_MB, modelReady, organize, supported } from './device';
+import { norm, reportTitle, stats } from './logic';
 import { Gone, prevRange } from './sheets';
 import { edited, get, list, make, remove, save, useStore } from './store';
 import type { Job } from './types';
-import { currentAlias, Empty, memosOf, unsaved, useNav, useRun, useUnsaved, type Nav, type SheetState } from './ui';
+import { currentAlias, Empty, loadLS, memosOf, saveLS, Section, unsaved, useNav, useRun, useUnsaved, type Nav, type SheetState } from './ui';
 
 const thread = (id: string) => list('message').filter((m) => m.data.conversationId === id).reverse();
 
@@ -46,7 +47,7 @@ export function ChatSheet({ id }: { id: string }) {
       ))}
       {last?.data.role === 'me' ? (
         <div className="row wrap">
-          <button className="main" onClick={() => nav.startJob({ type: 'coach', conversationId: id })}>ChatGPTに聞く・返答を貼る</button>
+          <button className="main" onClick={() => nav.startJob({ type: 'coach', conversationId: id })}>ChatGPTに聞く・返答を取り込む</button>
           <button className="sub" disabled={busy} onClick={() => run(async () => {
             const t = last.data.text;
             await remove(last.id);
@@ -81,7 +82,7 @@ function ToHypothesis({ onSave }: { onSave: (t: string) => Promise<void> }) {
 }
 
 /* ================= ChatGPTとのやり取り ================= */
-interface Prepared { title: string; prompt: string; json: boolean; apply: (reply: string) => Promise<void> }
+interface Prepared { title: string; prompt: string; json: boolean; apply: (reply: string) => Promise<void>; finish: (next?: SheetState) => void }
 
 function prepare(job: Job, alias: Alias, nav: Nav): Prepared | null {
   const ctx: Context = { hypotheses: list('hypothesis').map((h) => h.data), questions: list('question').map((q) => q.data) };
@@ -91,7 +92,7 @@ function prepare(job: Job, alias: Alias, nav: Nav): Prepared | null {
       const memos = memosOf(job.memoIds);
       if (!memos.length) return null;
       return {
-        title: `メモ${memos.length}件の整理`, json: true, prompt: organizePrompt(memos.map((m) => m.data), alias),
+        finish, title: `メモ${memos.length}件の整理`, json: true, prompt: organizePrompt(memos.map((m) => m.data), alias),
         apply: async (reply) => {
           const r = parseOrganize(reply, memos, alias);
           const used = new Set(r.insights.flatMap((i) => i.memoIds));
@@ -105,7 +106,7 @@ function prepare(job: Job, alias: Alias, nav: Nav): Prepared | null {
       const insights = job.insightIds.flatMap((i) => get('insight', i) ?? []);
       if (!insights.length) return null;
       return {
-        title: '仮説づくり', json: true, prompt: hypothesisPrompt(insights.map((i) => i.data), ctx, alias),
+        finish, title: '仮説づくり', json: true, prompt: hypothesisPrompt(insights.map((i) => i.data), ctx, alias),
         apply: async (reply) => {
           const hs = parseHypotheses(reply, insights, alias);
           await save(...hs.map((h) => make('hypothesis', { text: h.text, status: 'ai', held: false, evidence: h.evidence })),
@@ -120,7 +121,7 @@ function prepare(job: Job, alias: Alias, nav: Nav): Prepared | null {
       if (!rec) return null;
       const memos = list('memo'), insights = list('insight');
       return {
-        title: reportTitle(rec.data), json: false,
+        finish, title: reportTitle(rec.data), json: false,
         prompt: reportPrompt(rec.data.period, reportTitle(rec.data), stats(memos, insights, rec.data), stats(memos, insights, prevRange(rec.data)), ctx, alias),
         apply: async (reply) => { await save(edited(rec, { aiText: unmask(reply.trim(), alias) })); finish({ type: 'report', id: rec.id }); },
       };
@@ -132,7 +133,7 @@ function prepare(job: Job, alias: Alias, nav: Nav): Prepared | null {
       const hyp = conv.data.hypothesisId ? get('hypothesis', conv.data.hypothesisId) : undefined;
       const refs = hyp ? hyp.data.evidence.flatMap((e) => get('insight', e) ?? []) : list('insight').filter((i) => i.data.confirmed).slice(0, 15);
       return {
-        title: 'コーチへの質問', json: false, prompt: coachPrompt(msgs.map((m) => m.data), refs.map((r) => r.data), hyp?.data, ctx, alias),
+        finish, title: 'コーチへの質問', json: false, prompt: coachPrompt(msgs.map((m) => m.data), refs.map((r) => r.data), hyp?.data, ctx, alias),
         apply: async (reply) => {
           await save(make('message', { conversationId: conv.id, role: 'ai', text: unmask(reply.trim(), alias) }));
           finish({ type: 'chat', id: conv.id });
@@ -141,6 +142,9 @@ function prepare(job: Job, alias: Alias, nav: Nav): Prepared | null {
     }
   }
 }
+
+/** iPhoneの「ショートカット」に作ってもらう名前 */
+const SHORTCUT = 'Reflect';
 
 export function JobSheet() {
   useStore();
@@ -151,44 +155,124 @@ export function JobSheet() {
   const [error, setError] = useState('');
   const [run, busy] = useRun();
   const box = useRef<HTMLTextAreaElement>(null);
+  const [setupOpen] = useState(() => !loadLS('shortcutUsed', false));
   useUnsaved(!!reply.trim());
   const p = nav.job && prepare(nav.job, alias, nav);
   if (!p) return <><Empty>対象の記録がないか、すでに取り込み済みです。</Empty><button className="main wide" onClick={() => { unsaved.current = false; nav.endJob(); nav.back(); }}>閉じる</button></>;
-  const copy = async () => {
+  const copy = async (): Promise<boolean> => {
     try { await navigator.clipboard.writeText(p.prompt); }
     catch {
       const t = box.current!;
       t.closest('details')!.open = true;
       t.focus(); t.setSelectionRange(0, t.value.length);
-      if (!document.execCommand('copy')) { nav.toast('自動でコピーできませんでした。文章を長押しして全選択し、コピーしてください'); return; }
+      if (!document.execCommand('copy')) { nav.toast('自動でコピーできませんでした。文章を長押しして全選択し、コピーしてください'); return false; }
     }
     setCopied(true);
+    return true;
+  };
+  const viaShortcut = async () => {
+    if (!(await copy())) return;
+    saveLS('shortcutUsed', true);
+    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=clipboard`;
+  };
+  const take = (text: string) => run(async () => {
+    try {
+      if (norm(text) === norm(p.prompt)) throw new Error('コピーされているのは送る文章です。ChatGPTの返答がコピーされてから、もう一度押してください。');
+      await p.apply(text);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  });
+  const paste = async () => {
+    let text = '';
+    try { text = await navigator.clipboard.readText(); }
+    catch { setError('貼り付けが許可されませんでした。下の欄を長押しして貼り付けてください。'); return; }
+    if (!text.trim()) { setError('コピーされた文章がありません。'); return; }
+    setReply(text); setError('');
+    await take(text);
   };
   return (
     <>
       <p className="lead"><b>{p.title}</b></p>
-      <ol className="steps">
-        <li>
-          <b>文章をコピーする</b>
-          <p>登録した人物名は仮名に置き換え済みです。未登録の名前や、送りたくない内容が残っていないか確認してください。</p>
-          <details><summary>送る文章を確認する</summary><textarea ref={box} readOnly rows={12} value={p.prompt} aria-label="ChatGPTに送る文章" /></details>
-          <button className="main wide" onClick={copy}>{copied ? 'コピーしました（もう一度コピー）' : 'コピーする'}</button>
-        </li>
-        <li>
-          <b>ChatGPTに貼り付けて送る</b>
-          <a className="sub wide" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPTを開く</a>
-        </li>
-        <li>
-          <b>返答をコピーして、ここに貼り付ける</b>
-          <textarea rows={6} value={reply} onChange={(e) => { setReply(e.target.value); setError(''); }} placeholder={p.json ? '返答全体を貼り付け（{ から } まで）' : '返答の文章を貼り付け'} aria-label="ChatGPTの返答" />
-          {error && <p className="warn" role="alert">{error}</p>}
-          <button className="main wide" disabled={busy || !reply.trim()} onClick={() => run(async () => {
-            try { await p.apply(reply); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-          })}>取り込む</button>
-        </li>
-      </ol>
-      <p className="hint">途中で閉じても、ホームの「ChatGPTの返答待ち」から続けられます。</p>
+      {nav.job!.type === 'organize' && <DeviceAI memoIds={nav.job!.memoIds} finish={p.finish} />}
+      <Section title="ChatGPTに頼む">
+        {nav.job!.type === 'organize' && <p className="hint">短い要約、価値観の仮説、考えを深める質問もほしいときはこちら。</p>}
+        <ol className="steps">
+          <li>
+            <b>送る内容を確かめる</b>
+            <p>登録した人物名は仮名に置き換え済みです。未登録の名前や、送りたくない内容が残っていないか確認してください。</p>
+            <details><summary>送る文章を確認する</summary><textarea ref={box} readOnly rows={12} value={p.prompt} aria-label="ChatGPTに送る文章" /></details>
+          </li>
+          <li>
+            <b>ChatGPTに送る</b>
+            <button className={nav.job!.type === 'organize' ? 'sub wide' : 'main wide'} onClick={viaShortcut}>ショートカットで送る</button>
+            <details open={setupOpen}><summary>ショートカットの初回設定（1回だけ）</summary>
+              <ol className="setup">
+                <li>iPhoneの「設定」→「Apple IntelligenceとSiri」で、Apple IntelligenceとChatGPTをオンにする</li>
+                <li>「ショートカット」アプリで「＋」を押し、名前を <b>{SHORTCUT}</b> にする</li>
+                <li>アクション「モデルを使用」を追加し、モデルにChatGPTを選ぶ。入力欄には変数の「クリップボード」を入れる</li>
+                <li>その下にアクション「クリップボードにコピー」を追加し、直前の結果（応答）をコピーする設定にする</li>
+              </ol>
+              <p className="hint">項目名はiOSの版によって少し違うことがあります。</p>
+            </details>
+            <details><summary>ショートカットを使わずに送る</summary>
+              <button className="sub wide" onClick={() => void copy()}>{copied ? 'コピーしました（もう一度コピー）' : 'コピーする'}</button>
+              <a className="sub wide" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPTを開く</a>
+            </details>
+          </li>
+          <li>
+            <b>この画面に戻って、返答を取り込む</b>
+            <button className="main wide" disabled={busy} onClick={() => void paste()}>コピーされた返答を取り込む</button>
+            {error && <p className="warn" role="alert">{error}</p>}
+            <textarea rows={4} value={reply} onChange={(e) => { setReply(e.target.value); setError(''); }} placeholder={p.json ? '自分で貼り付ける場合はここへ（{ から } まで）' : '自分で貼り付ける場合はここへ'} aria-label="ChatGPTの返答" />
+            {reply.trim() && <button className="sub wide" disabled={busy} onClick={() => void take(reply)}>取り込む</button>}
+          </li>
+        </ol>
+      </Section>
+      <p className="hint">途中で閉じても、ホームの「途中のAI作業があります」から続けられます。</p>
       <button className="link" onClick={() => { if (confirm('このやり取りを取りやめますか？\n元の記録は残ります。')) { unsaved.current = false; nav.endJob(); nav.back(); } }}>取りやめる</button>
     </>
+  );
+}
+
+/** 端末の中だけで動くAIによる整理 */
+function DeviceAI({ memoIds, finish }: { memoIds: string[]; finish: (next?: SheetState) => void }) {
+  const nav = useNav();
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [ratio, setRatio] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [run, busy] = useRun();
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => { void modelReady().then(setReady, () => setReady(false)); return () => abort.current?.abort(); }, []);
+  if (!supported()) return null;
+  const start = () => run(async () => {
+    setError(''); setRatio(null);
+    const ctrl = abort.current = new AbortController();
+    try {
+      const r = await organize(memosOf(memoIds), setRatio, ctrl.signal);
+      // 同じメモをもう一度整理しても、同じ文を重ねて作らない
+      const had = new Set(list('insight').flatMap((i) => i.data.memoIds.map((m) => m + i.data.text)));
+      const fresh = r.insights.filter((i) => !had.has(i.memoIds[0] + i.text));
+      if (!fresh.length) {
+        setReady(true);
+        setError(r.insights.length ? 'このメモの文は、すでに気づきになっています。' : '気づきにあたる文が見つかりませんでした。ChatGPTに頼むか、メモの画面から自分で書けます。');
+        return;
+      }
+      // 一覧は新しい順なので、原文の順に並ぶよう作成時刻を少しずつずらす
+      const now = Date.now();
+      await save(...fresh.map((i, n) => ({ ...make('insight', i), createdAt: new Date(now - n).toISOString() })), ...memosOf(r.used).map((m) => edited(m, { sorted: true })));
+      nav.toast(`気づきの下書きを${fresh.length}件作りました${r.left.length ? `（状況の説明などの${r.left.length}文は除きました）` : ''}`);
+      finish({ type: 'review' });
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setError(e instanceof Error ? e.message : String(e));
+    } finally { setRatio(null); }
+  });
+  return (
+    <Section title="この端末のAIで整理">
+      <p className="hint">メモは外に送られません。文ごとに「他人の良さ・自分の改善点・自分の良さ」へ分け、原文のまま下書きにします。間違えることもあるので、確定前に確かめてください。</p>
+      <button className="main wide" disabled={busy || ready === null} onClick={start}>
+        {!busy ? 'この端末のAIで整理する' : ratio !== null && ratio < 1 ? `AIを取得中… ${Math.floor(ratio * 100)}%` : '整理中…'}
+      </button>
+      {ready === false && <p className="hint">初回だけ約{DOWNLOAD_MB}MBを取得します。Wi-Fiをおすすめします。2回目以降は通信なしで使えます。</p>}
+      {error && <p className="warn" role="alert">{error}</p>}
+    </Section>
   );
 }

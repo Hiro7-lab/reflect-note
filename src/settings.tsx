@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Alias } from './ai';
+import { deleteModel, DOWNLOAD_MB, modelReady } from './device';
 import { todayJST, toCsv } from './logic';
 import { list, makeBackup, parseBackup, restore, useStore, wipe } from './store';
 import { cloudConfig, cloudEmail, signedIn, signIn, signOut, syncNow, useSync } from './sync';
@@ -28,6 +29,8 @@ export function SettingsSheet() {
   const [pw, setPw] = useState('');
   const [run, busy] = useRun();
   const file = useRef<HTMLInputElement>(null);
+  const [model, setModel] = useState(false);
+  useEffect(() => { void modelReady().then(setModel); }, []);
   const alias = Object.entries(loadLS<Alias>('alias', {}));
   const n = list('memo').length + list('insight').length;
   const when = sync.lastAt && new Date(sync.lastAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', dateStyle: 'short', timeStyle: 'short' });
@@ -91,7 +94,12 @@ export function SettingsSheet() {
 
       <Section title="AIの使い方">
         <div className="panel">
-          <p>このアプリからAIへの自動送信はしません。文章をコピーし、ChatGPTに自分で貼り付ける方式です。APIキーは使わず、このアプリによる追加料金は発生しません。</p>
+          <p><b>メモの整理</b>：端末内のAIが文を分類します。メモは外に送られません。</p>
+          <p><b>仮説・レポート・コーチ</b>：ChatGPTを使います。ボタンを押したときだけ、iPhoneのショートカットかコピーで渡します。</p>
+          <p className="hint">APIキーは使わず、このアプリによる追加料金は発生しません。</p>
+          {model
+            ? <button className="link" disabled={busy} onClick={() => { if (confirm('端末内AIのファイルを消しますか？\n記録は残り、次に使うときに再び取得します。')) void run(async () => { await deleteModel(); setModel(false); }); }}>端末内AIのファイルを消す（約{DOWNLOAD_MB}MB）</button>
+            : <p className="hint">端末内AIは未取得です。初めて使うときに約{DOWNLOAD_MB}MBを取得します。</p>}
           {alias.length > 0 && <details><summary>人物の仮名（{alias.length}）</summary><ul>{alias.map(([a, b]) => <li key={a}>{a} → {b}</li>)}</ul></details>}
         </div>
       </Section>

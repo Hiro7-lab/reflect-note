@@ -1,0 +1,8 @@
+﻿文の意味ベクトルを作るモデル（端末内で実行）
+
+- 元のモデル: cl-nagoya/ruri-v3-70m (Apache License 2.0)
+  https://huggingface.co/cl-nagoya/ruri-v3-70m
+- ONNX版（int8量子化）: sirasagi62/ruri-v3-70m-ONNX (Apache License 2.0)
+  https://huggingface.co/sirasagi62/ruri-v3-70m-ONNX
+  revision 1147652205469de118635c994c77ffed39eb915d
+- このフォルダのモデルは上記の配布物から変更していない。ライセンス全文は LICENSE.txt。

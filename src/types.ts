@@ -36,6 +36,8 @@ export interface Insight {
   source: 'ai' | 'me';
   /** AIが示した根拠の引用が原文に見つからなかった */
   quoteMissing?: boolean;
+  /** 端末内AIが分類に迷った */
+  unsure?: boolean;
 }
 
 export type HypothesisStatus = 'ai' | 'exploring' | 'confirmed' | 'denied';

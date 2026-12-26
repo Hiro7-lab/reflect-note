@@ -30,7 +30,7 @@ function sheetView(s: SheetState): [string, ReactNode] {
     case 'report': { const r = get('report', s.id); return [r ? reportTitle(r.data) : 'レポート', <ReportSheet id={s.id} />]; }
     case 'reports': return ['レポート一覧', <ReportsSheet />];
     case 'chat': return ['対話', <ChatSheet id={s.id} />];
-    case 'job': return ['ChatGPTで続ける', <JobSheet />];
+    case 'job': return ['AIに頼む', <JobSheet />];
     case 'settings': return ['設定', <SettingsSheet />];
   }
 }

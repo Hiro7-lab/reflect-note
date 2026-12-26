@@ -40,7 +40,7 @@ export function Home() {
 
       <button className="hero" onClick={() => nav.tab('record')}><b>気づきを記録する</b><span>今日の会話で、心に残ったことは？</span></button>
 
-      {nav.job && <button className="notice" onClick={() => nav.open({ type: 'job' })}><b>ChatGPTの返答待ち</b><span>返答を貼り付けて続ける ›</span></button>}
+      {nav.job && <button className="notice" onClick={() => nav.open({ type: 'job' })}><b>途中のAI作業があります</b><span>続きを開く ›</span></button>}
       {drafts.length > 0 && <button className="notice" onClick={() => nav.open({ type: 'review' })}><b>確認待ちの気づき {drafts.length}件</b><span>内容を確かめて確定する ›</span></button>}
       {rest.length > 0 && !nav.job && (
         <button className="notice plain" onClick={() => nav.startJob({ type: 'organize', memoIds: rest.slice(-BATCH).map((m) => m.id) })}>
@@ -348,7 +348,7 @@ export function Coach() {
   return (
     <main>
       <h1>コーチ</h1>
-      <p className="lead">気になっていることを書き、ChatGPTと一緒に掘り下げます。質問文はこのアプリが用意するので、コピーして貼り付けるだけです。</p>
+      <p className="lead">気になっていることを書き、ChatGPTと一緒に掘り下げます。質問文はこのアプリが用意し、iPhoneのショートカットかコピーで渡します。</p>
       <button className="main wide" disabled={busy} onClick={() => run(async () => { const c = make('conversation', { title: '新しい対話' }); await save(c); nav.open({ type: 'chat', id: c.id }); })}>新しい対話を始める</button>
       <Section title="これまでの対話">
         {convs.map(({ c, last }) => (
