@@ -36,6 +36,8 @@ h2 { font-size: 17px; }
 .notice b, .notice span { display: block; }
 .notice span { font-size: 14px; color: var(--soft); }
 .saved { background: var(--sage-pale); }
+.backup .main, .backup .sub { margin-top: 10px; }
+.backup .row span { display: inline; }
 
 /* カード */
 .card { display: block; width: 100%; background: var(--paper); border-radius: 14px; padding: 14px 16px; margin: 10px 0; border: 1px solid #ebe5d7; }

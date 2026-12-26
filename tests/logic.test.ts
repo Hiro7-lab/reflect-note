@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { extendAlias, mask, organizePrompt, parseHypotheses, parseOrganize, unmask } from '../src/ai';
 import { addMonths, dueReports, matchInsight, EMPTY_FILTER, mergeCandidates, monthly, monthRange, stats, toCsv, todayJST, weekRange } from '../src/logic';
+import { daysSince } from '../src/backup';
 import { parseBackup } from '../src/store';
 import { checkConfig } from '../src/sync';
 import type { Insight, Memo, Rec } from '../src/types';
@@ -133,5 +134,15 @@ describe('設定とバックアップの検査', () => {
     expect(() => parseBackup('{"app":"other"}')).toThrow('Reflect');
     expect(() => parseBackup(JSON.stringify({ app: 'reflect', version: 1, records: [{ ...memo(), data: { text: 1 } }] }))).toThrow('壊れた');
     expect(parseBackup(JSON.stringify({ app: 'reflect', version: 1, records: [memo(), insight()] }))).toHaveLength(2);
+  });
+});
+
+describe('バックアップの間隔', () => {
+  it('月や年をまたいで日数を数える', () => {
+    expect(daysSince('2026-12-26', '2026-12-26')).toBe(0);
+    expect(daysSince('2026-12-26', '2027-01-02')).toBe(7);
+  });
+  it('先頭にBOMが付いたファイルも読める', () => {
+    expect(parseBackup('\uFEFF{"app":"reflect","version":1,"records":[]}')).toEqual([]);
   });
 });

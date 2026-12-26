@@ -158,7 +158,7 @@ const REQUIRED: Record<Kind, Record<string, 'string' | 'array'>> = {
 
 export function parseBackup(text: string): Rec[] {
   let b: Partial<Backup>;
-  try { b = JSON.parse(text); } catch { throw new Error('JSONとして読み取れませんでした'); }
+  try { b = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('JSONとして読み取れませんでした'); }
   if (b?.app !== 'reflect' || b.version !== 1 || !Array.isArray(b.records)) throw new Error('Reflect.のバックアップではありません');
   for (const r of b.records) {
     const ok = r && typeof r.id === 'string' && KINDS.includes(r.kind) && r.data

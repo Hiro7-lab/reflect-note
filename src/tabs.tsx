@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BackupCard } from './backup';
 import { CategoryDonut, MonthColumns, SceneBars, TagCompare } from './charts';
 import {
   addDays, addMonths, EMPTY_FILTER, inRange, longDate, matchInsight, matchMemo, mergeCandidates, monthLabel, monthly, monthRange,
@@ -47,6 +48,8 @@ export function Home() {
           <b>未整理のメモ {rest.length}件</b><span>AIで整理する{rest.length > BATCH ? `（古い順に${BATCH}件ずつ）` : ''} ›</span>
         </button>
       )}
+
+      <BackupCard />
 
       {questions.length > 0 && <Section title="考えを深める質問">{questions.slice(0, 3).map((q) => <QuestionCard key={q.id} rec={q} />)}</Section>}
       {actions.length > 0 && <Section title="試してみること">{actions.slice(0, 3).map((a) => <ActionCard key={a.id} rec={a} />)}</Section>}

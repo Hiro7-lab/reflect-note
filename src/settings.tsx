@@ -1,22 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Alias } from './ai';
+import { BackupCard, exportFile } from './backup';
 import { deleteModel, DOWNLOAD_MB, modelReady } from './device';
 import { todayJST, toCsv } from './logic';
-import { list, makeBackup, parseBackup, restore, useStore, wipe } from './store';
+import { list, parseBackup, restore, useStore, wipe } from './store';
 import { cloudConfig, cloudEmail, signedIn, signIn, signOut, syncNow, useSync } from './sync';
 import { loadLS, saveLS, Section, useNav, useRun } from './ui';
-
-async function exportFile(name: string, type: string, body: string) {
-  const file = new File([body], name, { type });
-  if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({ files: [file] }); return; }
-    catch (e) { if (e instanceof DOMException && e.name === 'AbortError') return; }
-  }
-  const url = URL.createObjectURL(file);
-  const a = Object.assign(document.createElement('a'), { href: url, download: name });
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
 
 export function SettingsSheet() {
   useStore();
@@ -74,12 +63,12 @@ export function SettingsSheet() {
 
       <Section title="バックアップ">
         <div className="panel">
+          <BackupCard settings />
           <div className="row wrap">
-            <button className="sub" onClick={() => run(() => exportFile(`reflect-backup-${todayJST()}.json`, 'application/json', JSON.stringify(makeBackup())))}>すべて書き出す（JSON）</button>
-            <button className="sub" onClick={() => run(() => exportFile(`reflect-${todayJST()}.csv`, 'text/csv', toCsv(list('memo'), list('insight'))))}>表で書き出す（CSV）</button>
-            <button className="sub" disabled={busy} onClick={() => file.current!.click()}>JSONから復元</button>
+            <button className="sub" onClick={() => run(async () => { await exportFile(`reflect-${todayJST()}.csv`, 'text/csv', toCsv(list('memo'), list('insight'))); })}>表で書き出す（CSV）</button>
+            <button className="sub" disabled={busy} onClick={() => file.current!.click()}>バックアップから復元</button>
           </div>
-          <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => {
+          <input ref={file} type="file" accept=".json,application/json,.txt,text/plain" hidden onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
             if (f) void run(async () => {
