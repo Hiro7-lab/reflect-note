@@ -161,6 +161,8 @@ th:first-child { text-align: left; } thead th { color: var(--soft); font-weight:
 .composer { margin-top: 18px; }
 
 /* 下のメニュー */
+.direct { flex-basis: 100%; }
+.direct p { margin: 4px 0 8px; }
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; background: var(--paper); border-top: 1px solid var(--line); padding: 5px 6px calc(5px + env(safe-area-inset-bottom)); }
 .tabs button { flex: 1; max-width: 120px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--soft); }
 .tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

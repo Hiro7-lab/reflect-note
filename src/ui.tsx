@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { extendAlias, type Alias } from './ai';
 import { norm, shortDate } from './logic';
-import { get, list } from './store';
-import { CATEGORY_LABEL, type Category, type Insight, type Job, type Rec } from './types';
+import { edited, get, list, make, save } from './store';
+import { CATEGORIES, CATEGORY_LABEL, type Category, type Insight, type Job, type Rec } from './types';
 
 /* ---------- 端末内の小さな設定 ---------- */
 export function loadLS<T>(key: string, fallback: T): T {
@@ -165,4 +165,29 @@ export function OriginalMemo({ ids }: { ids: string[] }) {
   return memosOf(ids).map((m) => (
     <div className="source" key={m.id}><b>原文メモ（{shortDate(m.data.date)}）</b><p>{m.data.text}</p></div>
   ));
+}
+
+/** 原文をそのまま確定済みの気づきにする。分類を選ぶだけで済み、原文メモは残る */
+export function DirectInsight({ memo }: { memo: Rec<'memo'> }) {
+  const nav = useNav();
+  const [open, setOpen] = useState(false);
+  const [run, busy] = useRun();
+  const { text, date } = memo.data;
+  if (list('insight').some((i) => i.data.memoIds.includes(memo.id) && i.data.text === text)) return null;
+  if (!open) return <button className="sub" onClick={() => setOpen(true)}>このまま気づきにする</button>;
+  const add = (category: Category) => run(async () => {
+    await save(make('insight', {
+      memoIds: [memo.id], category, text, tags: [], date, event: '', emotion: '', thought: '', valueHypothesis: '', practice: '', confirmed: true, source: 'me',
+    }), edited(memo, { sorted: true }));
+    nav.toast('気づきに追加しました。原文メモも残っています');
+  });
+  return (
+    <div className="direct">
+      <p>分類を選ぶと、原文がそのまま気づきになります。</p>
+      <div className="chips" role="group" aria-label="気づきの分類">
+        {CATEGORIES.map((c) => <button key={c} className="chip" disabled={busy} onClick={() => void add(c)}>{CATEGORY_LABEL[c]}</button>)}
+      </div>
+      <button className="link" onClick={() => setOpen(false)}>やめる</button>
+    </div>
+  );
 }

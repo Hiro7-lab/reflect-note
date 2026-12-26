@@ -11,7 +11,7 @@ import {
   CATEGORIES, CATEGORY_LABEL, DEFAULT_TAGS, RELATION_SCENES, SIZE_SCENES, STATUS_LABEL, type Hypothesis, type Memo, type Rec,
 } from './types';
 import {
-  ChipPicker, Chips, Empty, InsightCard, loadLS, MemoCard, memosOf, saveLS, Section, useNav, useRun,
+  ChipPicker, Chips, DirectInsight, Empty, InsightCard, loadLS, MemoCard, memosOf, saveLS, Section, useNav, useRun,
 } from './ui';
 
 export const allPeople = () => [...new Set(list('memo').flatMap((m) => m.data.people))];
@@ -175,9 +175,10 @@ export function RecordTab() {
       {memo && (
         <div className="saved" role="status">
           <b>原文を保存しました</b>
-          <div className="row">
+          <div className="row wrap">
             <button className="main" onClick={() => nav.startJob({ type: 'organize', memoIds: [memo.id] })}>AIで整理する</button>
             <button className="sub" onClick={() => nav.open({ type: 'newInsight', memoId: memo.id })}>自分で整理する</button>
+            <DirectInsight key={memo.id} memo={memo} />
           </div>
         </div>
       )}

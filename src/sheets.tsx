@@ -3,7 +3,7 @@ import { addDays, longDate, mergeCandidates, monthRange, similarity, stats, toda
 import { edited, get, list, make, remove, removeMemo, save, useStore } from './store';
 import { ActionCard, allTags, MemoFields, QuestionCard, ReportCard, type MemoForm } from './tabs';
 import { CATEGORIES, CATEGORY_LABEL, type Insight, type Rec, type Report } from './types';
-import { CatMark, ChipPicker, Chips, Empty, InsightCard, isVerbatim, MemoCard, OriginalMemo, Section, TextField, unsaved, useNav, useRun, useUnsaved } from './ui';
+import { CatMark, ChipPicker, Chips, DirectInsight, Empty, InsightCard, isVerbatim, MemoCard, OriginalMemo, Section, TextField, unsaved, useNav, useRun, useUnsaved } from './ui';
 
 export const Gone = () => <Empty>この記録は削除されています。</Empty>;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -41,6 +41,7 @@ export function MemoSheet({ id }: { id: string }) {
       <div className="row wrap">
         <button className="main" onClick={() => nav.startJob({ type: 'organize', memoIds: [id] })}>AIで整理する</button>
         <button className="sub" onClick={() => nav.open({ type: 'newInsight', memoId: id })}>自分で気づきを書く</button>
+        <DirectInsight memo={rec} />
       </div>
       <Section title="気づき">
         {insights.map((i) => <InsightCard key={i.id} rec={i} />)}
