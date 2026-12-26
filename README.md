@@ -87,5 +87,5 @@ npm run build    # dist/ に出力。静的ホスティング（HTTPS）に置�
 | `src/logic.ts` | 日付、集計、検索、レポートの予定 |
 | `src/ai.ts` | 送る文章の作成、返答の読み取り、仮名化 |
 | `src/device/` | 端末内AI（Worker、分類、取得と保存） |
-| `src/tabs.tsx` | 5つのタブ |
+| `src/tabs.tsx` | 4つのタブと記録画面（ホームから開く） |
 | `src/sheets.tsx` `coach.tsx` `settings.tsx` | 重ねて開く画面 |

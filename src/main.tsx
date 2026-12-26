@@ -12,9 +12,8 @@ import type { Job } from './types';
 import { loadLS, NavContext, saveLS, Sheet, unsaved, type Nav, type SheetState, type Tab } from './ui';
 
 const TABS: { id: Tab; label: string; icon: string; view: () => ReactNode }[] = [
-  { id: 'home', label: 'ホーム', icon: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', view: Home },
   { id: 'notes', label: 'ノート', icon: 'M5 3h14v18H5zM9 3v18M12 8h4M12 12h4', view: Notes },
-  { id: 'record', label: '記録', icon: 'M12 5v14M5 12h14', view: RecordTab },
+  { id: 'home', label: 'ホーム', icon: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', view: Home },
   { id: 'analysis', label: '分析', icon: 'M4 20h16M7 20v-7M12 20V5M17 20v-10', view: Analysis },
   { id: 'coach', label: 'コーチ', icon: 'M4 5h16v11H11l-5 4v-4H4z', view: Coach },
 ];
@@ -86,7 +85,9 @@ function App() {
     return () => document.removeEventListener('visibilitychange', refresh);
   }, [nav]);
 
-  const View = TABS.find((t) => t.id === tab)!.view;
+  // 記録画面はホームの「気づきを記録する」から開く（下のメニューには出さない）
+  const View = tab === 'record' ? RecordTab : TABS.find((t) => t.id === tab)!.view;
+  const current = tab === 'record' ? 'home' : tab;
   const top = stack.at(-1);
   const [title, body] = top ? sheetView(top) : ['', null];
   return (
@@ -95,7 +96,7 @@ function App() {
         <View key={tab} />
         <nav className="tabs" aria-label="メニュー">
           {TABS.map((t) => (
-            <button key={t.id} className={t.id} aria-current={tab === t.id ? 'page' : undefined} onClick={() => nav.tab(t.id)}>
+            <button key={t.id} aria-current={current === t.id ? 'page' : undefined} onClick={() => nav.tab(t.id)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} /></svg>{t.label}
             </button>
           ))}
