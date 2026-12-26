@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { todayJST } from './logic';
-import { list, makeBackup } from './store';
+import { useRef, useState } from 'react';
+import { todayJST, toCsv } from './logic';
+import { list, makeBackup, parseBackup, restore, useStore } from './store';
 import { Chips, loadLS, saveLS, useNav, useRun } from './ui';
 
 /** 書き出せたら true、共有メニューを閉じて取りやめたら false */
@@ -21,22 +21,20 @@ const SHORTCUT = 'Reflectバックアップ';
 const MODES = { share: '毎回保存先を選ぶ', shortcut: 'ショートカットで直接保存' } as const;
 type Mode = keyof typeof MODES;
 const REMIND_DAYS = 7;
-const CHANGED = 'reflect-backup';
 
 /** 前回からの日数。日付が変わった回数で数える */
 export const daysSince = (last: string, today: string) => Math.round((Date.parse(today) - Date.parse(last)) / 86400000);
 
-export function BackupCard({ settings = false }: { settings?: boolean }) {
+/** ホームでは要点だけ、バックアップページ（page）では保存のしかたも出す */
+export function BackupCard({ page = false }: { page?: boolean }) {
   const nav = useNav();
   const [run, busy] = useRun();
-  // ホームと設定の両方に出るので、片方の変更をもう片方にも伝える
   const [, redraw] = useState(0);
-  useEffect(() => { const f = () => redraw((n) => n + 1); addEventListener(CHANGED, f); return () => removeEventListener(CHANGED, f); }, []);
-  const put = (key: string, v: unknown) => { saveLS(key, v); dispatchEvent(new Event(CHANGED)); };
+  const put = (key: string, v: unknown) => { saveLS(key, v); redraw((n) => n + 1); };
   const last = loadLS<string>('backupAt', ''), mode = loadLS<Mode>('backupMode', 'share');
   // ショートカットの結果はアプリから確かめられないので、戻ってきた本人に聞く
   const asking = loadLS('backupAsking', false);
-  if (!settings && !list('memo').length) return null;
+  if (!page && !list('memo').length) return null;
   const ask = (v: boolean) => put('backupAsking', v || null);
   const done = () => put('backupAt', todayJST());
   const start = () => run(async () => {
@@ -59,7 +57,7 @@ export function BackupCard({ settings = false }: { settings?: boolean }) {
   const days = last ? daysSince(last, todayJST()) : null;
   const late = days === null || days >= REMIND_DAYS;
   return (
-    <div className={settings ? 'backup' : `notice backup${late ? '' : ' plain'}`}>
+    <div className={page ? 'backup' : `notice backup${late ? '' : ' plain'}`}>
       <b>{days === null ? 'まだバックアップしていません' : days <= 0 ? 'バックアップ：今日' : `前回のバックアップ：${days}日前`}</b>
       {asking ? (
         <>
@@ -69,8 +67,8 @@ export function BackupCard({ settings = false }: { settings?: boolean }) {
             <button className="sub" disabled={busy} onClick={() => void answer(false)}>できなかった</button>
           </div>
         </>
-      ) : <button className={late || settings ? 'main wide' : 'sub wide'} disabled={busy} onClick={() => void start()}>バックアップする</button>}
-      {settings && (
+      ) : <button className={late || page ? 'main wide' : 'sub wide'} disabled={busy} onClick={() => void start()}>バックアップする</button>}
+      {page && (
         <>
           <div className="field"><span className="label">保存のしかた</span>
             <Chips label="保存のしかた" options={Object.values(MODES)} value={[MODES[mode]]} onToggle={(l) => put('backupMode', l === MODES.share ? 'share' : 'shortcut')} /></div>
@@ -89,5 +87,35 @@ export function BackupCard({ settings = false }: { settings?: boolean }) {
         </>
       )}
     </div>
+  );
+}
+
+/* ================= バックアップ ================= */
+export function BackupTab() {
+  useStore();
+  const nav = useNav();
+  const [run, busy] = useRun();
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <main>
+      <h1>バックアップ</h1>
+      <div className="panel">
+        <BackupCard page />
+        <div className="row wrap">
+          <button className="sub" onClick={() => run(async () => { await exportFile(`reflect-${todayJST()}.csv`, 'text/csv', toCsv(list('memo'), list('insight'))); })}>表で書き出す（CSV）</button>
+          <button className="sub" disabled={busy} onClick={() => file.current!.click()}>バックアップから復元</button>
+        </div>
+        <input ref={file} type="file" accept=".json,application/json,.txt,text/plain" hidden onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void run(async () => {
+            const recs = parseBackup(await f.text());
+            if (!confirm(`${recs.length}件のバックアップを読み込みます。\n消した記録は戻り、この端末の新しい記録はそのまま残ります。`)) return;
+            nav.toast(`${await restore(recs)}件を復元しました`);
+          });
+        }} />
+        <p className="hint">書き出したファイルには日記の内容と人物名がそのまま入っています。保管場所に注意してください。</p>
+      </div>
+    </main>
   );
 }

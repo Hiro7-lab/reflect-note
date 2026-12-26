@@ -30,14 +30,14 @@ export function Home() {
   const actions = list('action').filter((a) => !a.data.done);
   const report = list('report').sort((a, b) => b.data.end.localeCompare(a.data.end))[0];
   const rest = unsorted();
-  const syncLabel = { off: '端末内に保存中（クラウド未設定）', idle: 'クラウドに保存済み', syncing: '同期しています…', offline: 'オフライン（端末に保存済み）', error: '同期エラー（端末に保存済み）', login: 'クラウドに未ログイン（端末に保存済み）' }[sync.status];
+  const syncLabel = { off: 'この端末に保存中', idle: 'クラウドに保存済み', syncing: '同期しています…', offline: 'オフライン（端末に保存済み）', error: '同期エラー（端末に保存済み）', login: 'クラウドに未ログイン（端末に保存済み）' }[sync.status];
   return (
     <main>
       <header className="top">
         <div><p className="brand">Reflect.</p><p className="today">{longDate(todayJST())}</p></div>
         <button className="sub" onClick={() => nav.open({ type: 'settings' })}>設定</button>
       </header>
-      <button className={`sync ${sync.status}`} onClick={() => nav.open({ type: 'settings' })}>{syncLabel}</button>
+      <p className={`sync ${sync.status}`}>{syncLabel}</p>
 
       <button className="hero" onClick={() => nav.tab('record')}><b>気づきを記録する</b><span>今日の会話で、心に残ったことは？</span></button>
 

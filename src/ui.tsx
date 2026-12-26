@@ -22,7 +22,7 @@ export function currentAlias(): Alias {
 }
 
 /* ---------- 画面遷移 ---------- */
-export type Tab = 'home' | 'notes' | 'record' | 'analysis' | 'coach';
+export type Tab = 'home' | 'notes' | 'record' | 'analysis' | 'coach' | 'backup';
 export type SheetState =
   | { type: 'memo'; id: string }
   | { type: 'insight'; id: string }

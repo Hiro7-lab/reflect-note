@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BackupTab } from './backup';
 import { ChatSheet, JobSheet } from './coach';
 import { dueReports, reportId, reportTitle } from './logic';
 import { SettingsSheet } from './settings';
@@ -13,9 +14,10 @@ import { loadLS, NavContext, saveLS, Sheet, unsaved, type Nav, type SheetState, 
 
 const TABS: { id: Tab; label: string; icon: string; view: () => ReactNode }[] = [
   { id: 'notes', label: 'ノート', icon: 'M5 3h14v18H5zM9 3v18M12 8h4M12 12h4', view: Notes },
-  { id: 'home', label: 'ホーム', icon: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', view: Home },
   { id: 'analysis', label: '分析', icon: 'M4 20h16M7 20v-7M12 20V5M17 20v-10', view: Analysis },
+  { id: 'home', label: 'ホーム', icon: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', view: Home },
   { id: 'coach', label: 'コーチ', icon: 'M4 5h16v11H11l-5 4v-4H4z', view: Coach },
+  { id: 'backup', label: 'バックアップ', icon: 'M12 4v11M7 10l5 5 5-5M4 20h16', view: BackupTab },
 ];
 
 function sheetView(s: SheetState): [string, ReactNode] {
@@ -96,7 +98,7 @@ function App() {
         <View key={tab} />
         <nav className="tabs" aria-label="メニュー">
           {TABS.map((t) => (
-            <button key={t.id} aria-current={current === t.id ? 'page' : undefined} onClick={() => nav.tab(t.id)}>
+            <button key={t.id} className={`tab-${t.id}`} aria-current={current === t.id ? 'page' : undefined} onClick={() => nav.tab(t.id)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} /></svg>{t.label}
             </button>
           ))}
