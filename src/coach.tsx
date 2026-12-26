@@ -1,0 +1,194 @@
+import { useEffect, useRef, useState } from 'react';
+import { coachPrompt, hypothesisPrompt, organizePrompt, parseHypotheses, parseOrganize, reportPrompt, unmask, type Alias, type Context } from './ai';
+import { reportTitle, stats } from './logic';
+import { Gone, prevRange } from './sheets';
+import { edited, get, list, make, remove, save, useStore } from './store';
+import type { Job } from './types';
+import { currentAlias, Empty, memosOf, unsaved, useNav, useRun, useUnsaved, type Nav, type SheetState } from './ui';
+
+const thread = (id: string) => list('message').filter((m) => m.data.conversationId === id).reverse();
+
+/* ================= 対話 ================= */
+export function ChatSheet({ id }: { id: string }) {
+  useStore();
+  const nav = useNav();
+  const [text, setText] = useState('');
+  const [run, busy] = useRun();
+  const end = useRef<HTMLDivElement>(null);
+  const conv = get('conversation', id);
+  const msgs = thread(id);
+  useUnsaved(!!text.trim());
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length]);
+  if (!conv) return <Gone />;
+  const hyp = conv.data.hypothesisId ? get('hypothesis', conv.data.hypothesisId) : undefined;
+  const last = msgs.at(-1);
+  const send = () => run(async () => {
+    const t = text.trim();
+    await save(make('message', { conversationId: id, role: 'me', text: t }), ...(msgs.length || hyp ? [] : [edited(conv, { title: t.slice(0, 30) })]));
+    setText('');
+    unsaved.current = false;
+    nav.startJob({ type: 'coach', conversationId: id });
+  });
+  const toHypothesis = async (t: string) => {
+    await save(make('hypothesis', { text: t, status: 'exploring', held: false, evidence: hyp?.data.evidence ?? [] }));
+    nav.toast('分析の「全期間」に仮説を追加しました');
+  };
+  return (
+    <div className="chat">
+      {hyp && <p className="focus"><b>深掘りする仮説</b>{hyp.data.text}</p>}
+      {!msgs.length && <Empty>{hyp ? 'この仮説について、思ったことを書いてみてください。' : '例：集団だと発言できないのが気になる。'}</Empty>}
+      {msgs.map((m) => (
+        <div key={m.id} className={`msg ${m.data.role}`}>
+          <b>{m.data.role === 'me' ? '自分' : 'ChatGPTの返答'}</b>
+          <p>{m.data.text}</p>
+          {m.data.role === 'ai' && <ToHypothesis onSave={toHypothesis} />}
+        </div>
+      ))}
+      {last?.data.role === 'me' ? (
+        <div className="row wrap">
+          <button className="main" onClick={() => nav.startJob({ type: 'coach', conversationId: id })}>ChatGPTに聞く・返答を貼る</button>
+          <button className="sub" disabled={busy} onClick={() => run(async () => {
+            const t = last.data.text;
+            await remove(last.id);
+            setText(t);
+            if (nav.job?.type === 'coach' && nav.job.conversationId === id) nav.endJob();
+          })}>取り消して書き直す</button>
+        </div>
+      ) : (
+        <div className="composer">
+          <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="考えていることを書く" aria-label="メッセージ" />
+          <button className="main wide" disabled={busy || !text.trim()} onClick={send}>送る文章を作る</button>
+        </div>
+      )}
+      <div ref={end} />
+    </div>
+  );
+}
+
+function ToHypothesis({ onSave }: { onSave: (t: string) => Promise<void> }) {
+  const [text, setText] = useState<string | null>(null);
+  const [run, busy] = useRun();
+  if (text === null) return <button className="link" onClick={() => setText('')}>この対話から仮説を書き留める</button>;
+  return (
+    <>
+      <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="例：発言そのものより、関係を深めることを重視しているかもしれない" aria-label="仮説" autoFocus />
+      <div className="row">
+        <button className="main" disabled={busy || !text.trim()} onClick={() => run(async () => { await onSave(text.trim()); setText(null); })}>仮説に追加</button>
+        <button className="sub" onClick={() => setText(null)}>やめる</button>
+      </div>
+    </>
+  );
+}
+
+/* ================= ChatGPTとのやり取り ================= */
+interface Prepared { title: string; prompt: string; json: boolean; apply: (reply: string) => Promise<void> }
+
+function prepare(job: Job, alias: Alias, nav: Nav): Prepared | null {
+  const ctx: Context = { hypotheses: list('hypothesis').map((h) => h.data), questions: list('question').map((q) => q.data) };
+  const finish = (next?: SheetState) => { unsaved.current = false; nav.endJob(); nav.back(); if (next) nav.open(next); };
+  switch (job.type) {
+    case 'organize': {
+      const memos = memosOf(job.memoIds);
+      if (!memos.length) return null;
+      return {
+        title: `メモ${memos.length}件の整理`, json: true, prompt: organizePrompt(memos.map((m) => m.data), alias),
+        apply: async (reply) => {
+          const r = parseOrganize(reply, memos, alias);
+          const used = new Set(r.insights.flatMap((i) => i.memoIds));
+          await save(...r.insights.map((i) => make('insight', i)), ...r.questions.map((q) => make('question', q)), ...memos.filter((m) => used.has(m.id)).map((m) => edited(m, { sorted: true })));
+          if (r.skipped) nav.toast(`形式が合わない${r.skipped}件は取り込みませんでした`);
+          finish({ type: 'review' });
+        },
+      };
+    }
+    case 'hypothesis': {
+      const insights = job.insightIds.flatMap((i) => get('insight', i) ?? []);
+      if (!insights.length) return null;
+      return {
+        title: '仮説づくり', json: true, prompt: hypothesisPrompt(insights.map((i) => i.data), ctx, alias),
+        apply: async (reply) => {
+          const hs = parseHypotheses(reply, insights, alias);
+          await save(...hs.map((h) => make('hypothesis', { text: h.text, status: 'ai', held: false, evidence: h.evidence })),
+            ...hs.filter((h) => h.question).map((h) => make('question', { text: h.question, answer: '', memoIds: h.memoIds })));
+          nav.toast(`仮説を${hs.length}件追加しました`);
+          finish();
+        },
+      };
+    }
+    case 'report': {
+      const rec = get('report', job.reportId);
+      if (!rec) return null;
+      const memos = list('memo'), insights = list('insight');
+      return {
+        title: reportTitle(rec.data), json: false,
+        prompt: reportPrompt(rec.data.period, reportTitle(rec.data), stats(memos, insights, rec.data), stats(memos, insights, prevRange(rec.data)), ctx, alias),
+        apply: async (reply) => { await save(edited(rec, { aiText: unmask(reply.trim(), alias) })); finish({ type: 'report', id: rec.id }); },
+      };
+    }
+    case 'coach': {
+      const conv = get('conversation', job.conversationId);
+      const msgs = thread(job.conversationId);
+      if (!conv || msgs.at(-1)?.data.role !== 'me') return null;
+      const hyp = conv.data.hypothesisId ? get('hypothesis', conv.data.hypothesisId) : undefined;
+      const refs = hyp ? hyp.data.evidence.flatMap((e) => get('insight', e) ?? []) : list('insight').filter((i) => i.data.confirmed).slice(0, 15);
+      return {
+        title: 'コーチへの質問', json: false, prompt: coachPrompt(msgs.map((m) => m.data), refs.map((r) => r.data), hyp?.data, ctx, alias),
+        apply: async (reply) => {
+          await save(make('message', { conversationId: conv.id, role: 'ai', text: unmask(reply.trim(), alias) }));
+          finish({ type: 'chat', id: conv.id });
+        },
+      };
+    }
+  }
+}
+
+export function JobSheet() {
+  useStore();
+  const nav = useNav();
+  const [alias] = useState(currentAlias);
+  const [reply, setReply] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
+  const [run, busy] = useRun();
+  const box = useRef<HTMLTextAreaElement>(null);
+  useUnsaved(!!reply.trim());
+  const p = nav.job && prepare(nav.job, alias, nav);
+  if (!p) return <><Empty>対象の記録がないか、すでに取り込み済みです。</Empty><button className="main wide" onClick={() => { unsaved.current = false; nav.endJob(); nav.back(); }}>閉じる</button></>;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(p.prompt); }
+    catch {
+      const t = box.current!;
+      t.closest('details')!.open = true;
+      t.focus(); t.setSelectionRange(0, t.value.length);
+      if (!document.execCommand('copy')) { nav.toast('自動でコピーできませんでした。文章を長押しして全選択し、コピーしてください'); return; }
+    }
+    setCopied(true);
+  };
+  return (
+    <>
+      <p className="lead"><b>{p.title}</b></p>
+      <ol className="steps">
+        <li>
+          <b>文章をコピーする</b>
+          <p>登録した人物名は仮名に置き換え済みです。未登録の名前や、送りたくない内容が残っていないか確認してください。</p>
+          <details><summary>送る文章を確認する</summary><textarea ref={box} readOnly rows={12} value={p.prompt} aria-label="ChatGPTに送る文章" /></details>
+          <button className="main wide" onClick={copy}>{copied ? 'コピーしました（もう一度コピー）' : 'コピーする'}</button>
+        </li>
+        <li>
+          <b>ChatGPTに貼り付けて送る</b>
+          <a className="sub wide" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPTを開く</a>
+        </li>
+        <li>
+          <b>返答をコピーして、ここに貼り付ける</b>
+          <textarea rows={6} value={reply} onChange={(e) => { setReply(e.target.value); setError(''); }} placeholder={p.json ? '返答全体を貼り付け（{ から } まで）' : '返答の文章を貼り付け'} aria-label="ChatGPTの返答" />
+          {error && <p className="warn" role="alert">{error}</p>}
+          <button className="main wide" disabled={busy || !reply.trim()} onClick={() => run(async () => {
+            try { await p.apply(reply); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+          })}>取り込む</button>
+        </li>
+      </ol>
+      <p className="hint">途中で閉じても、ホームの「ChatGPTの返答待ち」から続けられます。</p>
+      <button className="link" onClick={() => { if (confirm('このやり取りを取りやめますか？\n元の記録は残ります。')) { unsaved.current = false; nav.endJob(); nav.back(); } }}>取りやめる</button>
+    </>
+  );
+}
